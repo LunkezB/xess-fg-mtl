@@ -1,0 +1,51 @@
+--- a/shim/src/dll/XefgHook.cpp
++++ b/shim/src/dll/XefgHook.cpp
+@@ -333,9 +333,18 @@
+ struct XefgResData { uint32_t type, validity, baseX, baseY, w, h; ID3D12Resource* res; uint32_t state; };
+ typedef int32_t (*PFN_XefgTagRes)(void* ctx, void* cl, uint32_t id, const XefgResData* d);
+ static PFN_XefgTagRes g_fgTagRes;
++extern volatile LONG g_colorExtent;
++static void RecordColorExtent(int32_t result, const XefgResData* d)
++{
++    // One atomic pair. Only successful type-0 (backbuffer) tags count.
++    if (!result && d && d->type == 0 && g_metricsDir[0] &&
++        d->w && d->h && d->w <= 0xffff && d->h <= 0xffff)
++        InterlockedExchange(&g_colorExtent, (LONG)((d->w << 16) | d->h));
++}
+ static int32_t Hook_XefgTagRes(void* ctx, void* cl, uint32_t id, const XefgResData* d)
+ {
+     int32_t r = g_fgTagRes(ctx, cl, id, d);
++    RecordColorExtent(r, d);
+     if (g_fgLog && d)
+     {
+         static uint64_t seen[32]; static volatile LONG nSeen;
+--- a/shim/src/dll/XellHook.cpp
++++ b/shim/src/dll/XellHook.cpp
+@@ -269,6 +269,7 @@
+ 
+ // Positive pacing notifications are evidence of activity, not a display counter.
+ volatile LONG g_generatedSignals = 0;
++volatile LONG g_colorExtent = 0;
+ static bool g_perFrameMetrics = false;
+ static void SampleStatus()
+ {
+@@ -287,12 +288,17 @@
+     else
+     {
+         const LONG signals = InterlockedExchange(&g_generatedSignals, 0);
++        const uint32_t extent = (uint32_t) InterlockedExchange(&g_colorExtent, 0);
++        FILETIME ft;
++        GetSystemTimePreciseAsFileTime(&ft);
++        const uint64_t ticks = ((uint64_t) ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+         char path[MAX_PATH + 32];
+         snprintf(path, sizeof(path), "%s\\signals.csv", g_metricsDir);
+         if (FILE* f = fopen(path, "ab"))
+         {
+-            fprintf(f, "%llu,%u,%ld,%ld,%ld\n", (unsigned long long)(now - start),
+-                    calls + 1, g_fgState, signals, g_uiAccepted);
++            fprintf(f, "%llu,%u,%ld,%ld,%ld,%u,%u,%llu\n", (unsigned long long)(now - start),
++                    calls + 1, g_fgState, signals, g_uiAccepted,
++                    extent >> 16, extent & 0xffff, (unsigned long long) ticks);
+             fclose(f);
+         }
+         start = now;

@@ -1,0 +1,80 @@
+--- a/shim/src/dll/XellDriver.cpp
++++ b/shim/src/dll/XellDriver.cpp
+@@ -272,8 +272,10 @@
+ // XeLL / XeSS-FG pacing information. On Windows the driver uses these to pace generated frames and to match
+ // present sequence numbers against render-submit timings. The probe accepts them (S_OK) so that a failed call here
+ // cannot be the reason XeLL stays in cross-vendor mode; the values are logged to see how XeLL uses them.
++extern volatile LONG g_generatedSignals;
+ HRESULT _INTC_D3D12_SetNumGeneratedFrames(INTCExtensionContext*, UINT NumFrames)
+ {
++    if (NumFrames) InterlockedIncrement(&g_generatedSignals);
+     static LONG n = 0; static UINT last = ~0u;
+     const LONG k = InterlockedIncrement(&n);
+     if (NumFrames != last || k <= 8) { TraceF("XELLPROBE SetNumGeneratedFrames(%u) #%ld", NumFrames, (long)k); last = NumFrames; }
+--- a/shim/src/dll/XellHook.cpp
++++ b/shim/src/dll/XellHook.cpp
+@@ -267,6 +267,40 @@
+     else if (added < 0) XLog("xell context %p: no free slot, AutoPaceWait stays on for it", ctx);
+ }
+ 
++// Positive pacing notifications are evidence of activity, not a display counter.
++volatile LONG g_generatedSignals = 0;
++static bool g_perFrameMetrics = false;
++static void SampleStatus()
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    static ULONGLONG start;
++    static unsigned calls;
++    AcquireSRWLockExclusive(&lock);
++    const ULONGLONG now = GetTickCount64();
++    if (!start)
++    {
++        start = now;
++        InterlockedExchange(&g_generatedSignals, 0);
++    }
++    else if (now - start < 1000)
++        ++calls;
++    else
++    {
++        const LONG signals = InterlockedExchange(&g_generatedSignals, 0);
++        char path[MAX_PATH + 32];
++        snprintf(path, sizeof(path), "%s\\signals.csv", g_metricsDir);
++        if (FILE* f = fopen(path, "ab"))
++        {
++            fprintf(f, "%llu,%u,%ld,%ld,%ld\n", (unsigned long long)(now - start),
++                    calls + 1, g_fgState, signals, g_uiAccepted);
++            fclose(f);
++        }
++        start = now;
++        calls = 0;
++    }
++    ReleaseSRWLockExclusive(&lock);
++}
++
+ // One record per game xellSleep call, never a count of displayed frames.
+ // Flush whole batches only. A complete benchmark needs a short post-roll.
+ static void SampleFrame(uint32_t frame)
+@@ -299,7 +333,11 @@
+ 
+ static uint32_t Hook_Sleep(void* ctx, uint32_t frame)
+ {
+-    if (g_metricsDir[0]) SampleFrame(frame);
++    if (g_metricsDir[0])
++    {
++        SampleStatus();
++        if (g_perFrameMetrics) SampleFrame(frame);
++    }
+     LONG n = InterlockedIncrement(&g_sleepCalls);
+     const bool pace = g_capAuto && !g_extPaced.Has(ctx);
+     if (!g_log) { const uint32_t rr = g_origSleep(ctx, frame); if (pace) AutoPaceWait(ctx, frame); return rr; }
+@@ -427,7 +465,9 @@
+             else g_capUs = 0, g_capBad = true;
+         }
+     }
+-    const DWORD len = GetEnvironmentVariableA("IGDEXT_METRICS_DIR", g_metricsDir, sizeof(g_metricsDir));
++    DWORD len = GetEnvironmentVariableA("IGDEXT_METRICS_DIR", g_metricsDir, sizeof(g_metricsDir));
++    g_perFrameMetrics = len && len < sizeof(g_metricsDir);
++    if (!len) len = GetEnvironmentVariableA("IGDEXT_STATUS_DIR", g_metricsDir, sizeof(g_metricsDir));
+     if (!len || len >= sizeof(g_metricsDir)) g_metricsDir[0] = 0;
+     if (!g_metricsDir[0] && !g_fixCap && !g_log && !g_capUs && !g_capAuto) return;
+     if (GetEnvironmentVariableA("IGDEXT_XELL_CHECK", b, sizeof(b)) > 0 && !atoi(b)) g_pace.chk.on = false;

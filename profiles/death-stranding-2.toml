@@ -1,0 +1,9 @@
+name = "Death Stranding 2"
+executable = "Crosshair.exe"
+options2 = "0,0,0"
+disable_extensions = "VK_EXT_descriptor_buffer,VK_EXT_descriptor_heap,VK_KHR_present_wait2"
+hud_override = true
+[displays]
+native = [3072, 1920]
+"1200p" = [1920, 1200]
+"1000p" = [1600, 1000]

@@ -1,0 +1,104 @@
+--- a/shim/src/dll/D3D12Api.cpp
++++ b/shim/src/dll/D3D12Api.cpp
+@@ -438,7 +438,11 @@
+         const bool fgCtx = (haveSr || haveFg || TraceOn()) && CalledFromXeFG();
+         if (fgCtx ? haveFg : haveSr) sscanf(fgCtx ? fg : sr, "%d,%d,%d", &simd16, &lsc, &legacy);
+ #else
+-        const bool fgCtx = TraceOn() && CalledFromXeFG();   // for the trace line only
++        // Keep the tested DS2 SR setting without enabling general debug overrides.
++        char sr[8];
++        const bool ds2 = GetEnvironmentVariableA("IGDEXT_OPTIONS2", sr, sizeof(sr)) == 5 && !strcmp(sr, "0,0,0");
++        const bool fgCtx = (ds2 || TraceOn()) && CalledFromXeFG();
++        if (ds2 && !fgCtx) simd16 = lsc = legacy = 0;
+ #endif
+         o->SIMD16Required = simd16 ? TRUE : FALSE; o->LSCSupported = lsc ? TRUE : FALSE; o->LegacyTranslationRequired = legacy ? TRUE : FALSE;
+         TraceF("  OPTIONS2 (%s ctx) -> SIMD16Required=%d LSCSupported=%d LegacyTranslationRequired=%d", fgCtx ? "FG" : "SR", simd16, lsc, legacy);
+--- a/shim/src/dll/XefgHook.cpp
++++ b/shim/src/dll/XefgHook.cpp
+@@ -357,9 +357,12 @@
+ }
+ typedef int32_t (*PFN_XefgUiState)(void* ctx, uint32_t state);
+ static PFN_XefgUiState g_fgUiState;
++static bool g_interpolateHud = false;
+ static int32_t Hook_XefgUiState(void* ctx, uint32_t state)
+ {
++    if (g_interpolateHud && state == 1) state = 0;
+     int32_t r = g_fgUiState(ctx, state);
++    InterlockedExchange(&g_uiAccepted, r == 0 && state <= 1 ? (LONG) state : -1);
+     FLog("xefgSwapChainSetUiCompositionState(%u) -> %d", state, r);
+     return r;
+ }
+@@ -473,7 +476,8 @@
+     g_imgSwitch = fglat::ReadImagesSwitch();
+     if (g_latSwitch.bad) FLog("%s is none of auto, off and 1 to %d: ignored", fglat::kLatencySwitch, fglat::kVkd3dLatencyMax);
+     if (g_imgSwitch.bad) FLog("%s is none of auto, off and %d to %d: ignored", fglat::kImagesSwitch, fglat::kImagesMin, fglat::kImagesMax);
+-    if (!g_fgLog && !raise && !g_capAuto && g_latSwitch.mode != fglat::Fixed && g_imgSwitch.mode == fglat::Off) return;
++    g_interpolateHud = GetEnvironmentVariableA("IGDEXT_XEFG_DISABLE_UI_COMPOSITION", b, sizeof(b)) == 1 && b[0] == '1';
++    if (!g_interpolateHud && !g_metricsDir[0] && !g_fgLog && !raise && !g_capAuto && g_latSwitch.mode != fglat::Fixed && g_imgSwitch.mode == fglat::Off) return;
+     g_fgWanted = true;
+     if (XefgInstallHooks()) return;   // already loaded (it loaded the shim): hook now, not later
+     if (!StartModuleRefThread(XefgThread)) FLog("XeFG hook thread not started (%lu)", GetLastError());
+--- a/shim/src/dll/XellHook.cpp
++++ b/shim/src/dll/XellHook.cpp
+@@ -267,8 +267,39 @@
+     else if (added < 0) XLog("xell context %p: no free slot, AutoPaceWait stays on for it", ctx);
+ }
+ 
++// One record per game xellSleep call, never a count of displayed frames.
++// Flush whole batches only. A complete benchmark needs a short post-roll.
++static void SampleFrame(uint32_t frame)
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    static char batch[4096];
++    static unsigned used, count;
++    static bool failed;
++    AcquireSRWLockExclusive(&lock);
++    if (!failed)
++    {
++        FILETIME ft;
++        GetSystemTimePreciseAsFileTime(&ft);
++        const uint64_t ticks = ((uint64_t) ft.dwHighDateTime << 32) | ft.dwLowDateTime;
++        // 32 lines of at most 56 bytes each.
++        used += snprintf(batch + used, sizeof(batch) - used, "%llu,%u,%ld,%ld\n",
++                         (unsigned long long) ticks, frame, g_fgState, g_uiAccepted);
++        if (++count == 32)
++        {
++            char path[MAX_PATH + 32];
++            snprintf(path, sizeof(path), "%s\\render-%lu.csv", g_metricsDir, GetCurrentProcessId());
++            FILE* f = fopen(path, "ab");
++            failed = !f || fwrite(batch, 1, used, f) != used;
++            if (f && fclose(f)) failed = true;
++            count = used = 0;
++        }
++    }
++    ReleaseSRWLockExclusive(&lock);
++}
++
+ static uint32_t Hook_Sleep(void* ctx, uint32_t frame)
+ {
++    if (g_metricsDir[0]) SampleFrame(frame);
+     LONG n = InterlockedIncrement(&g_sleepCalls);
+     const bool pace = g_capAuto && !g_extPaced.Has(ctx);
+     if (!g_log) { const uint32_t rr = g_origSleep(ctx, frame); if (pace) AutoPaceWait(ctx, frame); return rr; }
+@@ -396,7 +427,9 @@
+             else g_capUs = 0, g_capBad = true;
+         }
+     }
+-    if (!g_fixCap && !g_log && !g_capUs && !g_capAuto) return;
++    const DWORD len = GetEnvironmentVariableA("IGDEXT_METRICS_DIR", g_metricsDir, sizeof(g_metricsDir));
++    if (!len || len >= sizeof(g_metricsDir)) g_metricsDir[0] = 0;
++    if (!g_metricsDir[0] && !g_fixCap && !g_log && !g_capUs && !g_capAuto) return;
+     if (GetEnvironmentVariableA("IGDEXT_XELL_CHECK", b, sizeof(b)) > 0 && !atoi(b)) g_pace.chk.on = false;
+     if (GetEnvironmentVariableA("IGDEXT_XELL_POLLS", b, sizeof(b)) > 0 && !atoi(b)) g_polls = false;
+     if (GetEnvironmentVariableA("IGDEXT_XEFG_ASYNC", b, sizeof(b)) > 0 && atoi(b)) g_xefgAsync = true;
+--- a/shim/src/dll/XellHook.h
++++ b/shim/src/dll/XellHook.h
+@@ -14,6 +14,8 @@
+ 
+ // IGDEXT_XELL_LOG=1: lines for C:\igdext_xell.log
+ inline bool g_log = false;
++inline char g_metricsDir[MAX_PATH] = {};
++inline volatile LONG g_uiAccepted = -1; // accepted composition state, -1 if unknown
+ static void XLog(const char* fmt, ...)
+ {
+     if (!g_log) return;

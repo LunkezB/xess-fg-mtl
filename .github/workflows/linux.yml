@@ -1,0 +1,27 @@
+name: Linux
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install pytest pillow black ruff
+      - run: python3 scripts/audit.py
+      - run: python3 -m pytest -q
+      - run: shellcheck scripts/*.sh
+      - run: ruff check src tests scripts xess-mtl
+      - run: black --check src tests scripts xess-mtl
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build g++-mingw-w64-x86-64-posix
+      - run: python3 xess-mtl build
