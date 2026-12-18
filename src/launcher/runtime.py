@@ -1,7 +1,8 @@
 import json
 import os
-from .session import require, digest
-from .options import overlay, experiment_options
+
+from .options import experiment_options, overlay
+from .session import digest, require
 
 
 def verify(runtime):

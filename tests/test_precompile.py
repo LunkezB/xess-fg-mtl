@@ -1,11 +1,11 @@
 """Offline compiler interruption tests using a disposable fake toolchain."""
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 
 class ResumeTest(unittest.TestCase):

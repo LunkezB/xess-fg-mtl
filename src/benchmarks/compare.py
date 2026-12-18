@@ -9,7 +9,6 @@ from pathlib import Path
 from statistics import mean, median
 
 from src.launcher.config import profile
-
 from src.launcher.session import require
 
 NESTED_DISPLAYS = profile("death-stranding-2")["displays"]

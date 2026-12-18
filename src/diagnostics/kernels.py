@@ -2,13 +2,12 @@
 
 import argparse
 import csv
+import re
 import struct
 import subprocess
-import tempfile
-from collections import Counter
-import re
 import sys
-from collections import defaultdict
+import tempfile
+from collections import Counter, defaultdict
 from pathlib import Path
 
 

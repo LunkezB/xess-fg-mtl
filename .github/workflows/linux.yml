@@ -18,10 +18,8 @@ jobs:
       - run: black --check src tests scripts xess-mtl
   build:
     runs-on: ubuntu-24.04
+    container: fedora:latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build g++-mingw-w64-x86-64-posix
+      - run: dnf -y install git gcc gcc-c++ mingw64-gcc-c++ cmake ninja-build patch python3 tar diffutils
       - run: python3 xess-mtl build

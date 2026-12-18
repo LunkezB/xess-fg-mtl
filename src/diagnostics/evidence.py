@@ -1,7 +1,7 @@
 """Observe only the configured game and selected options. Never copy a process environment."""
 
-from pathlib import Path
 import os
+from pathlib import Path
 
 
 def observe(executable, driver, run, seen, proc=Path("/proc")):

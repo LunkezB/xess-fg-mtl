@@ -1,12 +1,13 @@
 import json
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from src.benchmarks import compare, monitor as play
+from src.benchmarks import compare
+from src.benchmarks import monitor as play
 from src.launcher.session import digest, install, restore
 
 

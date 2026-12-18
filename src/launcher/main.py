@@ -1,26 +1,27 @@
 """Run a native XeSS-FG game with a private ANV and a temporary extension DLL."""
 
 import argparse
-from contextlib import contextmanager
 import fcntl
 import json
 import os
-from pathlib import Path
 import shutil
 import signal
 import subprocess
 import time
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
 
 from src.adapters.platforms import PLATFORMS, adapt, epic_command
 from src.benchmarks import compare
 from src.benchmarks.monitor import wait_child
 from src.diagnostics.evidence import observe
 from src.diagnostics.system import compatible, doctor
+
 from .config import APP, ROOT, config, profile, xdg
 from .options import unset_options
-from .runtime import settings, manifests, verify
-from .session import require, current, install, restore
+from .runtime import manifests, settings, verify
+from .session import current, install, require, restore
 
 
 def parser():

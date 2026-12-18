@@ -1,6 +1,6 @@
-from pathlib import Path
 import os
 import shutil
+from pathlib import Path
 
 
 def devices(sysfs=Path("/sys/class/drm"), dev=Path("/dev/dri")):

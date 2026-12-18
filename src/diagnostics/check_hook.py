@@ -1,9 +1,9 @@
 """Exercise patched release hook bodies with local SDK stubs."""
 
-import sys
-from pathlib import Path
 import subprocess
+import sys
 import tempfile
+from pathlib import Path
 
 
 def main():

@@ -1,9 +1,9 @@
 """Offline tests for the ANV hash slot layout and capture filters."""
 
 import csv
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 TOOL = Path(__file__).resolve().parents[1] / "src/diagnostics/make-kernel-map.py"
 

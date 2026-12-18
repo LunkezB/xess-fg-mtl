@@ -1,17 +1,17 @@
 import json
 import os
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import pytest
 
-from src.launcher import main as cli
-from src.launcher.session import digest, install
-from src.launcher.options import overlay
-from src.diagnostics.system import devices, compatible
+from src.benchmarks.compare import mango_log
 from src.diagnostics.evidence import observe
 from src.diagnostics.kernels import inventory
-from src.benchmarks.compare import mango_log
+from src.diagnostics.system import compatible, devices
+from src.launcher import main as cli
+from src.launcher.options import overlay
+from src.launcher.session import digest, install
 
 
 @pytest.fixture

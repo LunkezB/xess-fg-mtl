@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+
 from src.launcher.config import APP
 from src.launcher.session import require
 

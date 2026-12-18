@@ -1,6 +1,6 @@
 # Installation and removal
 
-Use a disposable 64-bit prefix, x86-64 Linux, Python ≥3.11, Git, Bash, GNU coreutils, tar, patch, GCC/G++, x86_64-w64-mingw32-g++, CMake and Ninja. Run from the checkout. For a persistent command, create a local wrapper containing `exec python3 /absolute/path/to/xess-mtl/xess-mtl "$@"` in your PATH. Examples below also work with the README shell function.
+Use a disposable 64-bit prefix, x86-64 Linux, Python ≥3.11, Git, Bash, GNU coreutils, tar, patch, GCC/G++, x86_64-w64-mingw32-g++ (MinGW-w64 ≥12 headers with DirectX 12 raytracing definitions, as shipped on Fedora), CMake and Ninja. Run from the checkout. For a persistent command, create a local wrapper containing `exec python3 /absolute/path/to/xess-mtl/xess-mtl "$@"` in your PATH. Examples below also work with the README shell function.
 
 ```bash
 xess-mtl doctor
